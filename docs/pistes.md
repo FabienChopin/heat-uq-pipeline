@@ -17,9 +17,13 @@ flowchart LR
     S --> S1["✅ Entraînement GPU"]
     S --> S2["✅ Réseaux à JTS 1e-3 … 1e-6"]
     S --> S6["❓ JTS 1e-7 : plus de données ?"]
-    S --> S3["❓ Plusieurs MLP en parallèle (vmap)"]
+    S --> S3["✅ Graines en parallèle (vmap) : inutile, le GPU est déjà saturé"]
     S --> S4["❓ Plancher de précision float32"]
     S --> S5["❓ Régularité : weight decay, courbure"]
+    S --> S7["❓ Sortie en base réduite : POD + MLP"]
+    S --> S8["❓ Décodeur convolutif, DeepONet, FNO"]
+    S --> S9["❓ Recherche d'hyperparamètres : aléatoire, bayésienne, ASHA"]
+    S --> S10["❓ Lois d'échelle : extrapoler depuis des petits modèles"]
 
     root --> J[Critère JTS]
     J --> J1["✅ JTS ≥ max(J_train, J_val)"]
@@ -45,6 +49,7 @@ flowchart LR
     S2 --> C1
     J2 --> C1
     S5 --> G3
+    S7 --> S3
     G3 --> C2
     D5 --> S2
 ```
@@ -55,6 +60,20 @@ flowchart LR
 - **Bruit de discrétisation** : `dt` est fixé pour toute l'étude, donc l'erreur numérique varie avec `alpha` (voir le README). Il faudrait la comparer au JTS visé : inutile de viser un JTS plus petit que l'erreur du solveur.
 - **Taille du jeu** : à 16k, l'écart train/val passe de 2 % (JTS 1e-4) à x2,3 (JTS 1,3e-6) ; l'écart seul dépasse déjà 1e-7.
 - **Seuil de taille** : à partir de quelle taille de réseau le JTS cesse de descendre pour n_train = 16k, et comment ce seuil bouge avec n_train.
+
+## Surrogate MLP
+
+- **Entraînement au plateau** : learning rate divisé par 2 après 1 000 epochs sans record du MSE train, arrêt après 3 000 epochs sans record du JTS. Un 2×128 atteint 5,9e-5 (graine 0 : 71 500 epochs, 64 min) et 6,4e-5 (graine 1 : 116 000 epochs, 101 min), contre 1,4e-3 en 200 epochs avec un cosinus.
+- **Règle d'amélioration** : tout record, même minuscule, remet les compteurs à zéro. Un seuil relatif (par exemple 0,1 %) raccourcirait fortement les runs.
+- **Couche de sortie** : la couche dense vers 10 201 pixels domine le coût et sature le GPU dès un petit réseau.
+  - *POD + MLP* : prédire les coefficients de quelques dizaines de modes POD (SVD des champs d'entraînement) au lieu des 10 201 valeurs. Le réseau est plus petit et plus rapide, et la sortie est lisse par construction. L'erreur de troncature POD fixe un plancher au JTS.
+  - *Décodeur convolutif* : exploite la structure spatiale du champ.
+  - *Opérateurs neuronaux* : DeepONet (Lu et al. 2021), FNO (Li et al. 2021).
+- **Choix d'architecture dans l'industrie** :
+  - on part d'architectures connues et on choisit à la loss de validation, avec un jeu de test évalué une seule fois ;
+  - recherche aléatoire (Bergstra & Bengio 2012), optimisation bayésienne (Vizier, Optuna), arrêt précoce des mauvais essais (Hyperband, ASHA), Population-Based Training ;
+  - pour les très gros modèles : lois d'échelle (Kaplan et al. 2020, Hoffmann et al. 2022) ;
+  - recherche automatique d'architecture (NAS) : coûteuse, de moins en moins utilisée.
 
 ## Critère JTS
 
