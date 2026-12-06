@@ -29,7 +29,9 @@ slower here since its cost scales with the number of outputs, not inputs.
 `dt` must be passed explicitly — it can't be auto-selected from `alpha` inside the
 function, because `alpha` may itself be a traced (differentiated) value, and the
 number of time steps needs to be fixed before running. Use `compute_stable_dt`
-with a concrete `alpha` beforehand to pick a safe `dt`.
+with a concrete `alpha` beforehand to pick a safe `dt`. `dt` is the maximum step:
+the solver runs `n_steps` equal steps of `t_end / n_steps <= dt`, so it lands
+exactly on `t_end`; `compute_time_steps(t_end, dt)` returns `(n_steps, dt_used)`.
 
 ## Limits for UQ
 
@@ -85,7 +87,7 @@ uv run python scripts/generate_dataset.py
 Draws `N_SAMPLES` parameter sets from the uniform prior `BOUNDS` (constants at
 the top of the script) and saves `data/dataset.npz`: `params` (n, 5), columns in
 `PARAM_NAMES` order, and `fields` (n, ny, nx), the temperature at `t_end`, along
-with the generation settings. The train/test split is done at training time.
+with the generation settings, including the exact step `dt` used and `n_steps`. The train/test split is done at training time.
 
 ## Roadmap
 
