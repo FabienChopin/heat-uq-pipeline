@@ -135,6 +135,8 @@ with NUTS (NumPyro), once with the solver and once per MLP surrogate in
 `data/calibration.png`. With `POWER_REPARAM`, NUTS samples the source power
 `amplitude * sigma**2` instead of `amplitude` (same posterior, much easier
 geometry); results go to `data/calibration_power.*`.
+The script ends by re-running `N_CHECK` posterior samples of each surrogate
+through the solver and printing the surrogate error there, next to its JTS.
 
 ## Roadmap
 

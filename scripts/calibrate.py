@@ -16,9 +16,9 @@ import jax
 import matplotlib.pyplot as plt
 import numpy as np
 
-from heatuq import PARAM_NAMES
+from heatuq import PARAM_NAMES, solve_heat_equation_2d
 from heatuq.calibration import calibrate_nuts, solver_forward, surrogate_forward
-from heatuq.surrogate import load_model
+from heatuq.surrogate import load_model, predict
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 THETA_TRUE = np.array([0.012, 6.0, 0.45, 0.55, 0.05])  # PARAM_NAMES order
@@ -27,6 +27,7 @@ NOISE_STD = 0.01
 SURROGATES = ("jts_1e-6", "2x128_seed0", "jts_1e-3")  # files in data/mlp/
 N_WARMUP, N_SAMPLES, N_CHAINS = 500, 1000, 4
 SEED = 0
+N_CHECK = 200  # posterior samples re-run through the solver for each surrogate
 POWER_REPARAM = True  # NUTS samples amplitude * sigma**2 instead of amplitude
 OUT_NAME = "calibration_power" if POWER_REPARAM else "calibration"
 
@@ -46,9 +47,9 @@ def main():
     obs = clean + NOISE_STD * np.random.default_rng(SEED).standard_normal(clean.shape)
     print(f"{len(obs)} sensors, max signal {clean.max():.3f}, noise std {NOISE_STD}", flush=True)
 
-    forwards = {"solver": solver}
+    forwards, models = {"solver": solver}, {}
     for name in SURROGATES:
-        model = load_model(DATA_DIR / "mlp" / f"{name}.npz")
+        model = models[name] = load_model(DATA_DIR / "mlp" / f"{name}.npz")
         forward = surrogate_forward(model, sensors)
         rmse = np.sqrt(np.mean((np.asarray(forward(THETA_TRUE)) - clean) ** 2))
         print(f"{name}: surrogate RMSE at theta_true on sensors {rmse:.2e} ({rmse / NOISE_STD:.2f} x noise)", flush=True)
@@ -73,6 +74,31 @@ def main():
     np.savez(DATA_DIR / f"{OUT_NAME}.npz", theta_true=THETA_TRUE, observations=obs, noise_std=NOISE_STD,
              rows=rows, cols=cols, param_names=np.array(PARAM_NAMES), **results)
     plot_marginals(results, DATA_DIR / f"{OUT_NAME}.png")
+    posterior_check(results, models, sensors, nx=nx, ny=ny, t_end=t_end, dt=dt)
+
+
+def posterior_check(results, models, sensors, *, nx, ny, t_end, dt):
+    """Error of each surrogate on its own posterior samples, against the solver."""
+    rows, cols = sensors
+    solve = jax.jit(jax.vmap(lambda th: solve_heat_equation_2d(*th, nx=nx, ny=ny, t_end=t_end, dt=dt)))
+    rng = np.random.default_rng(SEED)
+    print(f"\nSurrogate error on {N_CHECK} posterior samples (MSE in the normalized units of the JTS)")
+    print(f"{'surrogate':12s} {'jts':>9s} {'mse_val':>9s} {'mse_post':>9s} {'post/val':>8s} "
+          f"{'rmse/noise':>10s} {'max/noise':>9s} {'shift/std':>9s}")
+    for name, model in models.items():
+        train = np.load(DATA_DIR / "mlp" / f"{name}.npz")
+        best = int(np.argmin(train["jts"]))
+        theta = results[name][rng.choice(len(results[name]), N_CHECK, replace=False)]
+        err = np.asarray(predict(model, theta)) - np.concatenate(
+            [np.asarray(solve(chunk.astype(np.float32))) for chunk in np.array_split(theta, 4)]
+        )
+        mse_post = np.mean(err**2) / model["y_scale"] ** 2
+        err_sensors = err[:, rows, cols]
+        # Largest shift of a posterior mean from the solver's, in solver posterior std.
+        shift = np.max(np.abs(results[name].mean(0) - results["solver"].mean(0)) / results["solver"].std(0))
+        print(f"{name:12s} {train['jts'][best]:9.2e} {train['mse_test'][best]:9.2e} {mse_post:9.2e} "
+              f"{mse_post / train['mse_test'][best]:8.2f} {np.sqrt(np.mean(err_sensors**2)) / NOISE_STD:10.3f} "
+              f"{np.abs(err_sensors).max() / NOISE_STD:9.3f} {shift:9.2f}", flush=True)
 
 
 def numpyro_r_hat(mcmc):
