@@ -50,6 +50,12 @@ cd heat-uq-pipeline
 uv sync
 ```
 
+To train the surrogate on an NVIDIA GPU (CUDA-enabled `jaxlib`):
+
+```bash
+uv sync --extra cuda
+```
+
 ## Usage
 
 ```python
@@ -89,10 +95,34 @@ the top of the script) and saves `data/dataset.npz`: `params` (n, 5), columns in
 `PARAM_NAMES` order, and `fields` (n, ny, nx), the temperature at `t_end`, along
 with the generation settings, including the exact step `dt` used and `n_steps`. The train/test split is done at training time.
 
+## MLP surrogate
+
+```bash
+uv run python scripts/train_mlp.py
+```
+
+Splits `data/dataset.npz` into train/test (`TEST_FRACTION`), trains one MLP
+(parameters -> final field) with the settings at the top of the script, and
+saves it to `data/mlp.npz`. Training runs on the GPU when available, with the
+whole dataset kept in GPU memory. Networks are compared with the JTS:
+
+```
+JTS = |MSE train - MSE test| + |MSE test|      (lower is better)
+```
+
+Load and evaluate a trained model:
+
+```python
+from heatuq.surrogate import load_model, predict
+
+model = load_model("data/mlp.npz")
+fields = predict(model, params)  # params (n, 5) in PARAM_NAMES order -> (n, ny, nx)
+```
+
 ## Roadmap
 
 - The rest of the "professional" tooling (beyond the current solver checks), once the API has settled
-- MLP surrogate model training
+- Training several MLPs and keeping the one with the best JTS
 - Bayesian calibration of the physical parameters
 - Heterogeneous (spatially-varying) thermal conductivity
 
