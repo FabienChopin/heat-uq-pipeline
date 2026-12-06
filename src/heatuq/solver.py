@@ -3,7 +3,7 @@
 Solves dT/dt = alpha * laplacian(T) + S(x, y) on a rectangular domain with
 fixed Dirichlet boundaries (T=0) and a time-constant Gaussian source, using
 an explicit forward-Euler, 5-point-stencil finite-difference scheme written
-in jax.numpy so the output is differentiable (via jax.jacobian/jax.grad)
+in jax.numpy so the output is differentiable (via jax.jacfwd)
 with respect to alpha, amplitude, x0, y0, sigma.
 """
 
@@ -44,7 +44,8 @@ def solve_heat_equation_2d(
     only 5 inputs but ~nx*ny outputs, and reverse-mode jax.jacobian would
     be far slower here). `nx`, `ny`, `lx`, `ly`, `t_end`, and `dt` are
     plain Python values fixed at call time, not part of the differentiated
-    computation.
+    computation. Runs round(t_end / dt) steps, so the final time is exactly
+    t_end only when dt divides it.
     """
     x = jnp.linspace(0.0, lx, nx)
     y = jnp.linspace(0.0, ly, ny)
@@ -53,7 +54,7 @@ def solve_heat_equation_2d(
     source = amplitude * jnp.exp(-((xx - x0) ** 2 + (yy - y0) ** 2) / (2.0 * sigma**2))
 
     T = jnp.zeros((ny, nx))
-    n_steps = int(t_end / dt)
+    n_steps = round(t_end / dt)
     for _ in range(n_steps):
         laplacian = (
             (T[2:, 1:-1] - 2 * T[1:-1, 1:-1] + T[:-2, 1:-1]) / dy**2
