@@ -29,9 +29,15 @@ def mlp_apply(weights, x):
 
 def predict(model, params):
     """Fields (n, ny, nx) predicted by a trained `model` for `params` (n, 5)."""
-    x = (jnp.asarray(params, jnp.float32) - model["x_mean"]) / model["x_std"]
+    x = scale_inputs(jnp.asarray(params, jnp.float32), model["bounds"])
     y = mlp_apply(model["weights"], x) * model["y_scale"] + model["y_mean"]
     return y.reshape(-1, *model["field_shape"])
+
+
+def scale_inputs(params, bounds):
+    """Map params from the prior box `bounds` (5, 2) onto [-1, 1]."""
+    low, high = bounds[:, 0], bounds[:, 1]
+    return 2 * (params - low) / (high - low) - 1
 
 
 def jts(mse_train, mse_test):
@@ -44,6 +50,7 @@ def train_mlp(
     fields_train,
     params_test,
     fields_test,
+    bounds,
     *,
     hidden_sizes,
     learning_rate,
@@ -54,20 +61,19 @@ def train_mlp(
 ):
     """Train an MLP with Adam (cosine-decayed learning rate) on the GPU.
 
-    Inputs are standardized, fields have their per-pixel mean removed and are
-    divided by one global scale, so the reported MSEs are in temperature units.
+    Inputs are mapped from the prior box `bounds` (5, 2) onto [-1, 1], fields
+    have their per-pixel mean removed and are divided by one global scale, so the reported MSEs are in temperature units.
     Returns `model` (a dict to pass to `predict`) and `history`, a dict of
     per-evaluation lists `epoch`, `mse_train`, `mse_test`, `jts`.
     """
     field_shape = fields_train.shape[1:]
-    x_mean, x_std = params_train.mean(0), params_train.std(0)
     y_flat = fields_train.reshape(len(fields_train), -1)
     y_mean = y_flat.mean(0)
     y_scale = (y_flat - y_mean).std()
 
     # The whole (normalized) dataset lives on the GPU for the whole training.
     def to_device(p, f):
-        x = (p - x_mean) / x_std
+        x = scale_inputs(p, bounds)
         y = (f.reshape(len(f), -1) - y_mean) / y_scale
         return jnp.asarray(x, jnp.float32), jnp.asarray(y, jnp.float32)
 
@@ -119,8 +125,7 @@ def train_mlp(
 
     model = {
         "weights": weights,
-        "x_mean": jnp.asarray(x_mean, jnp.float32),
-        "x_std": jnp.asarray(x_std, jnp.float32),
+        "bounds": jnp.asarray(bounds, jnp.float32),
         "y_mean": jnp.asarray(y_mean, jnp.float32),
         "y_scale": float(y_scale),
         "field_shape": tuple(field_shape),
@@ -135,7 +140,7 @@ def save_model(path, model, **extra):
     np.savez(
         path,
         **arrays,
-        x_mean=model["x_mean"], x_std=model["x_std"], y_mean=model["y_mean"],
+        bounds=model["bounds"], y_mean=model["y_mean"],
         y_scale=model["y_scale"], field_shape=model["field_shape"],
         **extra,
     )
@@ -146,8 +151,7 @@ def load_model(path):
     n_layers = sum(k.startswith("W") for k in d.files)
     return {
         "weights": [(jnp.asarray(d[f"W{i}"]), jnp.asarray(d[f"b{i}"])) for i in range(n_layers)],
-        "x_mean": jnp.asarray(d["x_mean"]),
-        "x_std": jnp.asarray(d["x_std"]),
+        "bounds": jnp.asarray(d["bounds"]),
         "y_mean": jnp.asarray(d["y_mean"]),
         "y_scale": float(d["y_scale"]),
         "field_shape": tuple(d["field_shape"]),

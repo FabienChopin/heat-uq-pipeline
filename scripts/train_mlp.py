@@ -32,7 +32,7 @@ def main():
     test, train = perm[:n_test], perm[n_test:]
 
     model, history = train_mlp(
-        params[train], fields[train], params[test], fields[test],
+        params[train], fields[train], params[test], fields[test], data["bounds"],
         hidden_sizes=HIDDEN_SIZES, learning_rate=LEARNING_RATE,
         n_epochs=N_EPOCHS, batch_size=BATCH_SIZE, seed=SEED,
     )
