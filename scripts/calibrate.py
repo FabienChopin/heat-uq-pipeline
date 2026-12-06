@@ -1,8 +1,7 @@
 """NUTS calibration on synthetic data, with the solver and with MLP surrogates.
 
 Observations: the solver field at THETA_TRUE on a grid of sensors, plus
-Gaussian noise. Saves posterior samples to data/calibration.npz and the
-marginals to data/calibration.png.
+Gaussian noise. Saves posterior samples and marginals to data/<OUT_NAME>.npz and .png.
 """
 
 import os
@@ -28,6 +27,8 @@ NOISE_STD = 0.01
 SURROGATES = ("jts_1e-6", "2x128_seed0", "jts_1e-3")  # files in data/mlp/
 N_WARMUP, N_SAMPLES, N_CHAINS = 500, 1000, 4
 SEED = 0
+POWER_REPARAM = True  # NUTS samples amplitude * sigma**2 instead of amplitude
+OUT_NAME = "calibration_power" if POWER_REPARAM else "calibration"
 
 
 def main():
@@ -57,7 +58,7 @@ def main():
     for name, forward in forwards.items():
         start = time.perf_counter()
         mcmc = calibrate_nuts(forward, obs, NOISE_STD, bounds, n_warmup=N_WARMUP, n_samples=N_SAMPLES,
-                              n_chains=N_CHAINS, seed=SEED)
+                              n_chains=N_CHAINS, seed=SEED, power_reparam=POWER_REPARAM)
         elapsed = time.perf_counter() - start
         samples = np.asarray(mcmc.get_samples()["theta"])
         n_div = int(np.asarray(mcmc.get_extra_fields()["diverging"]).sum())
@@ -69,9 +70,9 @@ def main():
             m, s = samples[:, i].mean(), samples[:, i].std()
             print(f"{p:10s} {THETA_TRUE[i]:10.4g} {m:10.4g} {s:10.3g} {(m - THETA_TRUE[i]) / s:16.2f}")
 
-    np.savez(DATA_DIR / "calibration.npz", theta_true=THETA_TRUE, observations=obs, noise_std=NOISE_STD,
+    np.savez(DATA_DIR / f"{OUT_NAME}.npz", theta_true=THETA_TRUE, observations=obs, noise_std=NOISE_STD,
              rows=rows, cols=cols, param_names=np.array(PARAM_NAMES), **results)
-    plot_marginals(results, DATA_DIR / "calibration.png")
+    plot_marginals(results, DATA_DIR / f"{OUT_NAME}.png")
 
 
 def numpyro_r_hat(mcmc):

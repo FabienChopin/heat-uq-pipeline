@@ -132,7 +132,9 @@ Builds synthetic observations (solver field at `THETA_TRUE` on a grid of
 sensors, plus Gaussian noise) and samples the posterior of the 5 parameters
 with NUTS (NumPyro), once with the solver and once per MLP surrogate in
 `SURROGATES`. Saves the samples to `data/calibration.npz` and the marginals to
-`data/calibration.png`.
+`data/calibration.png`. With `POWER_REPARAM`, NUTS samples the source power
+`amplitude * sigma**2` instead of `amplitude` (same posterior, much easier
+geometry); results go to `data/calibration_power.*`.
 
 ## Roadmap
 
