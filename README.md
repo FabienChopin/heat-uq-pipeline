@@ -101,10 +101,13 @@ with the generation settings, including the exact step `dt` used and `n_steps`. 
 uv run python scripts/train_mlp.py
 ```
 
-Splits `data/dataset.npz` into train/test (`TEST_FRACTION`), trains one MLP
-(parameters -> final field) with the settings at the top of the script, and
-saves it to `data/mlp.npz`. Training runs on the GPU when available, with the
-whole dataset kept in GPU memory. Networks are compared with the JTS:
+Splits `data/dataset.npz` into train/validation (`TEST_FRACTION`), trains the
+MLPs (parameters -> final field) listed in `CONFIGS` at the top of the script,
+and saves each to `data/mlp/<name>.npz`. Training runs on the GPU when
+available, with the whole dataset kept in GPU memory. Inputs are mapped onto
+[-1, 1] from the prior bounds; fields have their per-pixel mean removed and are
+divided by one global scale, and MSEs are reported in these normalized units.
+Networks are compared with the JTS:
 
 ```
 JTS = |MSE train - MSE test| + |MSE test|      (lower is better)
@@ -115,7 +118,7 @@ Load and evaluate a trained model:
 ```python
 from heatuq.surrogate import load_model, predict
 
-model = load_model("data/mlp.npz")
+model = load_model("data/mlp/jts_1e-5.npz")
 fields = predict(model, params)  # params (n, 5) in PARAM_NAMES order -> (n, ny, nx)
 ```
 

@@ -62,23 +62,23 @@ def train_mlp(
     """Train an MLP with Adam (cosine-decayed learning rate) on the GPU.
 
     Inputs are mapped from the prior box `bounds` (5, 2) onto [-1, 1], fields
-    have their per-pixel mean removed and are divided by one global scale, so the reported MSEs are in temperature units.
+    have their per-pixel mean removed and are divided by one global scale `y_scale`.
+    The reported MSEs are in these normalized units (x y_scale**2 for temperature).
     Returns `model` (a dict to pass to `predict`) and `history`, a dict of
     per-evaluation lists `epoch`, `mse_train`, `mse_test`, `jts`.
     """
     field_shape = fields_train.shape[1:]
-    y_flat = fields_train.reshape(len(fields_train), -1)
-    y_mean = y_flat.mean(0)
-    y_scale = (y_flat - y_mean).std()
+    bounds = jnp.asarray(bounds, jnp.float32)
 
-    # The whole (normalized) dataset lives on the GPU for the whole training.
-    def to_device(p, f):
-        x = scale_inputs(p, bounds)
-        y = (f.reshape(len(f), -1) - y_mean) / y_scale
-        return jnp.asarray(x, jnp.float32), jnp.asarray(y, jnp.float32)
-
-    x_train, y_train = to_device(params_train, fields_train)
-    x_test, y_test = to_device(params_test, fields_test)
+    # The whole dataset is moved to the GPU once and normalized there.
+    x_train = scale_inputs(jnp.asarray(params_train, jnp.float32), bounds)
+    x_test = scale_inputs(jnp.asarray(params_test, jnp.float32), bounds)
+    y_train = jnp.asarray(fields_train, jnp.float32).reshape(len(fields_train), -1)
+    y_test = jnp.asarray(fields_test, jnp.float32).reshape(len(fields_test), -1)
+    y_mean = y_train.mean(0)
+    y_scale = float(jnp.sqrt(jnp.mean((y_train - y_mean) ** 2)))
+    y_train = (y_train - y_mean) / y_scale
+    y_test = (y_test - y_mean) / y_scale
 
     n_batches = len(x_train) // batch_size
     schedule = optax.cosine_decay_schedule(learning_rate, n_epochs * n_batches)
@@ -111,7 +111,7 @@ def train_mlp(
         chunks = (x[:n].reshape(-1, batch_size, x.shape[1]), y[:n].reshape(-1, batch_size, y.shape[1]))
         sq = jax.lax.map(lambda c: jnp.sum((mlp_apply(weights, c[0]) - c[1]) ** 2), chunks)
         sq_rest = jnp.sum((mlp_apply(weights, x[n:]) - y[n:]) ** 2)
-        return (sq.sum() + sq_rest) / y.size * y_scale**2
+        return (sq.sum() + sq_rest) / y.size
 
     history = {"epoch": [], "mse_train": [], "mse_test": [], "jts": []}
     start = time.perf_counter()
@@ -125,8 +125,8 @@ def train_mlp(
 
     model = {
         "weights": weights,
-        "bounds": jnp.asarray(bounds, jnp.float32),
-        "y_mean": jnp.asarray(y_mean, jnp.float32),
+        "bounds": bounds,
+        "y_mean": y_mean,
         "y_scale": float(y_scale),
         "field_shape": tuple(field_shape),
     }
