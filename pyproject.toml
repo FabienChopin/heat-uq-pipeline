@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "heatuq"
 version = "0.1.0"
-description = "A 2D transient heat-diffusion finite-difference solver."
+description = "A 2D transient heat-diffusion finite-difference solver and Monte Carlo dataset generation."
 readme = "README.md"
 license = "MIT"
 authors = [{ name = "Fabien Chopin" }]

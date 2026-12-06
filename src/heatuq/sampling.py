@@ -18,5 +18,6 @@ def sample_uniform_prior(
     invalid = [name for name, (low, high) in bounds.items() if low > high]
     if invalid:
         raise ValueError(f"low > high for: {', '.join(invalid)}")
-    rng = np.random.default_rng(seed)
-    return {name: rng.uniform(low, high, size=n_samples) for name, (low, high) in bounds.items()}
+    lows, highs = zip(*bounds.values())
+    draws = np.random.default_rng(seed).uniform(lows, highs, size=(n_samples, len(bounds)))
+    return {name: draws[:, i] for i, name in enumerate(bounds)}

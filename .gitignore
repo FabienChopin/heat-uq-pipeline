@@ -219,3 +219,6 @@ __marimo__/
 
 # Convergence-study script output (scripts/convergence_study.py)
 scripts/output/
+
+# Generated datasets (scripts/generate_dataset.py)
+/data/

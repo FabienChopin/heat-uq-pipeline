@@ -3,10 +3,9 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 A 2D transient heat-diffusion solver, differentiable with respect to its physical
-parameters. This is the first phase of a larger pipeline: future phases will use
-this solver to generate Monte Carlo datasets and train an MLP surrogate for
-Bayesian calibration of the physical parameters. **This repo currently ships only
-the solver.**
+parameters, and the Monte Carlo dataset generation built on it. These are the
+first phases of a larger pipeline: future phases will train an MLP surrogate on
+this dataset for Bayesian calibration of the physical parameters.
 
 ## Equation
 
@@ -68,10 +67,29 @@ dT_dalpha, dT_damplitude, dT_dx0, dT_dy0, dT_dsigma = jac(
 )
 ```
 
+Sample parameters from a uniform prior:
+
+```python
+from heatuq import sample_uniform_prior
+
+samples = sample_uniform_prior({"alpha": (0.005, 0.02), "sigma": (0.03, 0.08)}, n_samples=1000, seed=0)
+samples["alpha"]  # 1D numpy array of length 1000
+```
+
+## Dataset
+
+```bash
+uv run python scripts/generate_dataset.py
+```
+
+Draws `N_SAMPLES` parameter sets from the uniform prior `BOUNDS` (constants at
+the top of the script) and saves `data/dataset.npz`: `params` (n, 5), columns in
+`PARAM_NAMES` order, and `fields` (n, ny, nx), the temperature at `t_end`, along
+with the generation settings. The train/test split is done at training time.
+
 ## Roadmap
 
-- Tests, CI, and the rest of the "professional" tooling, once the API has settled
-- Monte Carlo dataset generation over the 5 physical parameters
+- The rest of the "professional" tooling (beyond the current solver checks), once the API has settled
 - MLP surrogate model training
 - Bayesian calibration of the physical parameters
 - Heterogeneous (spatially-varying) thermal conductivity
