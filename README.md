@@ -122,11 +122,22 @@ model = load_model("data/mlp/jts_1e-5.npz")
 fields = predict(model, params)  # params (n, 5) in PARAM_NAMES order -> (n, ny, nx)
 ```
 
+## Bayesian calibration
+
+```bash
+uv run python scripts/calibrate.py
+```
+
+Builds synthetic observations (solver field at `THETA_TRUE` on a grid of
+sensors, plus Gaussian noise) and samples the posterior of the 5 parameters
+with NUTS (NumPyro), once with the solver and once per MLP surrogate in
+`SURROGATES`. Saves the samples to `data/calibration.npz` and the marginals to
+`data/calibration.png`.
+
 ## Roadmap
 
 - The rest of the "professional" tooling (beyond the current solver checks), once the API has settled
 - Training several MLPs and keeping the one with the best JTS
-- Bayesian calibration of the physical parameters
 - Heterogeneous (spatially-varying) thermal conductivity
 
 ## License
