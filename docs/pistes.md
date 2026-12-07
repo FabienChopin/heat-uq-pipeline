@@ -2,7 +2,7 @@
 
 Bilan des résultats : [bilan.md](bilan.md).
 
-✅ fait · 🔄 en cours · ❓ ouvert
+✅ fait · 🔄 en cours · ❓ ouvert · ✖ écarté
 
 ```mermaid
 flowchart LR
@@ -29,7 +29,7 @@ flowchart LR
     S --> S9["❓ Recherche d'hyperparamètres : aléatoire, bayésienne, ASHA"]
     S --> S10["❓ Lois d'échelle : extrapoler depuis des petits modèles"]
     S --> S11["✅ Entraînement au plateau : 2×128 à 5,9e-5"]
-    S --> S12["❓ Factoriser T = A·f(α, x0, y0, σ)"]
+    S --> S12["✖ Factoriser T = A·f(α, x0, y0, σ) : trop spécifique"]
     S --> S13["❓ Sortie positive (softplus)"]
 
     root --> J[Critère JTS]
@@ -119,4 +119,4 @@ flowchart LR
   - `jts_1e-6` reproduit le solveur (≤ 0,07 écart-type), 11 fois plus vite ;
   - `jts_1e-3` est décalé de 2 écarts-types, avec des diagnostics NUTS parfaits : son erreur aux capteurs vaut 0,31 σ_obs, en grands lobes de même signe ;
   - les marginales de A et σ touchent les bornes du prior.
-- **Factoriser l'amplitude** : T est linéaire en A, donc T = A·f(α, x0, y0, σ). Le réseau n'apprend que f, et la direction A de la crête devient exacte.
+- **Factoriser l'amplitude** (écarté) : T = A·f(α, x0, y0, σ) exploite la forme du problème ; on garde un surrogate générique, utilisable si la source ou l'équation changent.

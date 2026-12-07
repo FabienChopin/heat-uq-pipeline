@@ -13,7 +13,7 @@ import numpy as np
 from heatuq.surrogate import save_model, train_mlp
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
-TEST_FRACTION = 0.2
+VAL_FRACTION = 0.2
 SPLIT_SEED = 0
 SEED = 0
 BATCH_SIZE = 128
@@ -32,10 +32,10 @@ def main():
     data = np.load(DATA_DIR / "dataset.npz")
     params, bounds = data["params"], data["bounds"]
     perm = np.random.default_rng(SPLIT_SEED).permutation(len(params))
-    n_test = int(TEST_FRACTION * len(params))
-    test, train = perm[:n_test], perm[n_test:]
+    n_val = int(VAL_FRACTION * len(params))
+    val, train = perm[:n_val], perm[n_val:]
     fields = data["fields"]
-    p_train, f_train, p_test, f_test = params[train], fields[train], params[test], fields[test]
+    p_train, f_train, p_val, f_val = params[train], fields[train], params[val], fields[val]
     del fields
 
     out_dir = DATA_DIR / "mlp"
@@ -45,15 +45,15 @@ def main():
         print(f"--- {name}: {cfg}")
         n_epochs = cfg["n_epochs"]
         model, history = train_mlp(
-            p_train, f_train, p_test, f_test, bounds,
+            p_train, f_train, p_val, f_val, bounds,
             batch_size=BATCH_SIZE, seed=SEED, eval_every=max(10, n_epochs // 20), **cfg,
         )
         save_model(
             out_dir / f"{name}.npz", model, **cfg,
-            batch_size=BATCH_SIZE, seed=SEED, test_fraction=TEST_FRACTION, split_seed=SPLIT_SEED,
+            batch_size=BATCH_SIZE, seed=SEED, val_fraction=VAL_FRACTION, split_seed=SPLIT_SEED,
             **{k: np.array(v) for k, v in history.items()},
         )
-        summary.append((name, history["mse_train"][-1], history["mse_test"][-1], history["jts"][-1]))
+        summary.append((name, history["mse_train"][-1], history["mse_val"][-1], history["jts"][-1]))
 
     print(f"\n{'name':10s} {'mse_train':>10s} {'mse_val':>10s} {'jts':>10s}")
     for name, m_train, m_val, j in summary:
