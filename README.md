@@ -3,9 +3,10 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 A 2D transient heat-diffusion solver, differentiable with respect to its physical
-parameters, and the Monte Carlo dataset generation built on it. These are the
-first phases of a larger pipeline: future phases will train an MLP surrogate on
-this dataset for Bayesian calibration of the physical parameters.
+parameters, the Monte Carlo dataset generation built on it, MLP surrogates
+trained on that dataset, and Bayesian calibration of the physical parameters
+with NUTS, using either the solver or a surrogate. Results and limits so far:
+[docs/bilan.md](docs/bilan.md) (French); research map: [docs/pistes.md](docs/pistes.md).
 
 ## Equation
 
@@ -50,6 +51,12 @@ cd heat-uq-pipeline
 uv sync
 ```
 
+To train the surrogate on an NVIDIA GPU (CUDA-enabled `jaxlib`):
+
+```bash
+uv sync --extra cuda
+```
+
 ## Usage
 
 ```python
@@ -89,11 +96,85 @@ the top of the script) and saves `data/dataset.npz`: `params` (n, 5), columns in
 `PARAM_NAMES` order, and `fields` (n, ny, nx), the temperature at `t_end`, along
 with the generation settings, including the exact step `dt` used and `n_steps`. The train/test split is done at training time.
 
+## MLP surrogate
+
+```bash
+uv run python scripts/train_mlp.py
+```
+
+Splits `data/dataset.npz` into train/validation (`TEST_FRACTION`), trains the
+MLPs (parameters -> final field) listed in `CONFIGS` at the top of the script,
+and saves each to `data/mlp/<name>.npz`. Training runs on the GPU when
+available, with the whole dataset kept in GPU memory. Inputs are mapped onto
+[-1, 1] from the prior bounds; fields have their per-pixel mean removed and are
+divided by one global scale, and MSEs are reported in these normalized units.
+Networks are compared with the JTS:
+
+```
+JTS = |MSE train - MSE test| + |MSE test|      (lower is better)
+```
+
+Load and evaluate a trained model:
+
+```python
+from heatuq.surrogate import load_model, predict
+
+model = load_model("data/mlp/jts_1e-5.npz")
+fields = predict(model, params)  # params (n, 5) in PARAM_NAMES order -> (n, ny, nx)
+```
+
+## Bayesian calibration
+
+```bash
+uv run python scripts/calibrate.py
+```
+
+Builds synthetic observations (solver field at `THETA_TRUE` on a grid of
+sensors, plus Gaussian noise) and samples the posterior of the 5 parameters
+with NUTS (NumPyro), once with the solver and once per MLP surrogate in
+`SURROGATES`. With `POWER_REPARAM = True` (the default), NUTS samples the source
+power `amplitude * sigma**2` instead of `amplitude` (same posterior, much easier
+geometry) and saves the samples to `data/calibration_power.npz` and the marginals
+to `data/calibration_power.png`; with `False`, to `data/calibration.*`.
+The script ends by re-running `N_CHECK` posterior samples of each surrogate
+through the solver and printing the surrogate error there, next to its JTS.
+
+Figures:
+
+```bash
+uv run python scripts/plot_posterior_fields.py  # data/posterior_fields.png
+uv run python scripts/plot_snapshots.py         # data/snapshots.png
+```
+
+`plot_posterior_fields.py` compares, for each surrogate, its field with the
+solver's on samples of its own posterior (log scales, error in units of the
+noise). `plot_snapshots.py` shows the temperature at `t = 0`, `t_end / 2` and
+`t_end` for `THETA_TRUE`, with the source and a normalized cut through it.
+
+### Results
+
+On the synthetic case of `calibrate.py` (details in [docs/bilan.md](docs/bilan.md)):
+
+| Forward model | JTS | Largest posterior-mean shift vs solver | NUTS time |
+|---|---|---|---|
+| solver | — | — | 736 s |
+| `jts_1e-6` (4x1024) | 1.3e-6 | 0.07 std | 65 s |
+| `2x128_seed0` | 5.9e-5 | 0.33 std | not recorded |
+| `jts_1e-3` (2x128) | 1.4e-3 | 2.1 std | not recorded |
+
+The `jts_1e-3` posterior is wrong although NUTS reports 0 divergences and
+r_hat = 1.003, and its error at the sensors is only 0.31 x the noise: the error
+is spatially coherent, and the data barely constrain `alpha`, `amplitude` and
+`sigma` separately (one snapshot at `t_end`, diffusion length 0.08).
+
+![Surrogate vs solver on posterior samples](docs/figures/posterior_fields.png)
+
 ## Roadmap
 
 - The rest of the "professional" tooling (beyond the current solver checks), once the API has settled
-- MLP surrogate model training
-- Bayesian calibration of the physical parameters
+- Surrogate of `T / amplitude` (the field is linear in `amplitude`)
+- A more informative test case: sensor time series, or more diffusion
+- Surrogate error in the likelihood; calibration repeated over several `THETA_TRUE` and noise draws
 - Heterogeneous (spatially-varying) thermal conductivity
 
 ## License
