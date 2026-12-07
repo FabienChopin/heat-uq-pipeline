@@ -71,7 +71,6 @@ Branches `mlp-surrogate` puis `bayesian-calibration` (décembre 2026). Carte des
 
 ## 5. Suites proposées
 
-1. **Factoriser l'amplitude** : T est exactement linéaire en A. Le surrogate devient A·f_NN(α, x0, y0, σ) : A reste calibré, mais sa dépendance est exacte et le réseau n'a plus que 4 entrées. L'erreur restante porte sur σ, qui fait aussi partie de la crête P = A·σ² : cela ne corrige pas seul le biais de `jts_1e-3`.
-2. **Cas test plus informatif** : plusieurs instants aux capteurs (sépare α de σ via l'élargissement), ou une diffusion plus marquée.
-3. **Erreur du surrogate dans la vraisemblance** : σ² = σ_obs² + J, ou une covariance spatiale de l'erreur.
-4. **Répéter la calibration** sur plusieurs θ_true et réalisations du bruit pour mesurer la couverture des intervalles.
+1. **Cas test plus informatif** : plusieurs instants aux capteurs (sépare α de σ via l'élargissement), ou une diffusion plus marquée.
+2. **Erreur du surrogate dans la vraisemblance** : σ² = σ_obs² + J, ou une covariance spatiale de l'erreur.
+3. **Répéter la calibration** sur plusieurs θ_true et réalisations du bruit pour mesurer la couverture des intervalles.

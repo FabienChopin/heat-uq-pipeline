@@ -172,7 +172,6 @@ is spatially coherent, and the data barely constrain `alpha`, `amplitude` and
 ## Roadmap
 
 - The rest of the "professional" tooling (beyond the current solver checks), once the API has settled
-- Surrogate of `T / amplitude` (the field is linear in `amplitude`)
 - A more informative test case: sensor time series, or more diffusion
 - Surrogate error in the likelihood; calibration repeated over several `THETA_TRUE` and noise draws
 - Heterogeneous (spatially-varying) thermal conductivity
