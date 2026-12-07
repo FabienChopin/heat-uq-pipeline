@@ -132,10 +132,10 @@ uv run python scripts/calibrate.py
 Builds synthetic observations (solver field at `THETA_TRUE` on a grid of
 sensors, plus Gaussian noise) and samples the posterior of the 5 parameters
 with NUTS (NumPyro), once with the solver and once per MLP surrogate in
-`SURROGATES`. Saves the samples to `data/calibration.npz` and the marginals to
-`data/calibration.png`. With `POWER_REPARAM`, NUTS samples the source power
-`amplitude * sigma**2` instead of `amplitude` (same posterior, much easier
-geometry); results go to `data/calibration_power.*`.
+`SURROGATES`. With `POWER_REPARAM = True` (the default), NUTS samples the source
+power `amplitude * sigma**2` instead of `amplitude` (same posterior, much easier
+geometry) and saves the samples to `data/calibration_power.npz` and the marginals
+to `data/calibration_power.png`; with `False`, to `data/calibration.*`.
 The script ends by re-running `N_CHECK` posterior samples of each surrogate
 through the solver and printing the surrogate error there, next to its JTS.
 

@@ -23,7 +23,7 @@ Branches `mlp-surrogate` puis `bayesian-calibration` (décembre 2026). Carte des
 
 - **Critère** : `JTS = |MSE train − MSE val| + MSE val`, sur un découpage train/validation de 16k/4k.
 - **Entraînement au plateau** : lr divisé par 2 après 1 000 epochs sans record du MSE train, arrêt après 3 000 epochs sans record du JTS. Un 2×128 passe de 1,4e-3 à 5,9e-5.
-- **JTS 1e-7** : non atteint. À 16k échantillons, l'écart train/val dépasse déjà 5e-7.
+- **JTS 1e-7** : non atteint. À 16k échantillons, l'écart train/val atteint déjà ≈ 5e-7 pour `jts_1e-6`.
 
 ## 2. Calibration NUTS
 
@@ -57,8 +57,8 @@ Branches `mlp-surrogate` puis `bayesian-calibration` (décembre 2026). Carte des
 
 - **Diffusion faible** : √(α·t_end) ≈ 0,08 pour un domaine de 1. Le temps de diffusion du domaine, 1/(2π²α) ≈ 4,2, vaut 8 fois t_end. Le profil final n'est guère plus large que la source (√(σ² + 2αt) ≈ 0,12 contre σ = 0,05).
 - **Signal localisé** : 24 capteurs sur 81 voient T > σ_obs.
-- **Identifiabilité** (écart-type a posteriori / largeur du prior) : x0 et y0 0,002, α 0,09, σ 0,09, A 0,16. α, A et σ sont corrélés à plus de 0,95 deux à deux.
-- **Posterior tronqué par le prior** : les marginales de A et σ s'arrêtent sur les bornes (A = 10, σ = 0,04). Sur cette crête, le prior décide.
+- **Identifiabilité** (écart-type a posteriori / largeur du prior) : x0 et y0 0,002, α 0,09, σ 0,09, A 0,16. α, A et σ sont corrélés deux à deux à 0,95 ou plus (α–A 0,95, α–σ −0,96, A–σ −0,99).
+- **Posterior tronqué par le prior** : la marginale de A s'arrête sur la borne A = 10 ; le long de la crête, cette borne coupe aussi σ vers 0,04 (sa borne propre est 0,03). Sur cette crête, le prior décide.
 
 ## 4. Limites
 
