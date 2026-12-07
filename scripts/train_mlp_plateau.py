@@ -18,7 +18,7 @@ import numpy as np
 from heatuq.surrogate import save_model, train_mlp_plateau
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
-TEST_FRACTION = 0.2
+VAL_FRACTION = 0.2
 SPLIT_SEED = 0
 NAME = "2x128"
 HIDDEN_SIZES = (128, 128)
@@ -34,10 +34,10 @@ def main():
     data = np.load(DATA_DIR / "dataset.npz")
     params, bounds = data["params"], data["bounds"]
     perm = np.random.default_rng(SPLIT_SEED).permutation(len(params))
-    n_test = int(TEST_FRACTION * len(params))
-    test, train = perm[:n_test], perm[n_test:]
+    n_val = int(VAL_FRACTION * len(params))
+    val, train = perm[:n_val], perm[n_val:]
     fields = data["fields"]
-    p_train, f_train, p_test, f_test = params[train], fields[train], params[test], fields[test]
+    p_train, f_train, p_val, f_val = params[train], fields[train], params[val], fields[val]
     del fields
 
     out_dir = DATA_DIR / "mlp"
@@ -46,7 +46,7 @@ def main():
     for seed in SEEDS:
         print(f"--- {NAME} seed {seed}", flush=True)
         model, h = train_mlp_plateau(
-            p_train, f_train, p_test, f_test, bounds,
+            p_train, f_train, p_val, f_val, bounds,
             hidden_sizes=HIDDEN_SIZES, seed=seed, learning_rate=LEARNING_RATE, batch_size=BATCH_SIZE,
             lr_patience=LR_PATIENCE, stop_patience=STOP_PATIENCE,
         )
@@ -54,11 +54,11 @@ def main():
             out_dir / f"{NAME}_seed{seed}.npz", model,
             hidden_sizes=HIDDEN_SIZES, seed=seed, learning_rate=LEARNING_RATE, batch_size=BATCH_SIZE,
             lr_patience=LR_PATIENCE, stop_patience=STOP_PATIENCE,
-            test_fraction=TEST_FRACTION, split_seed=SPLIT_SEED,
+            val_fraction=VAL_FRACTION, split_seed=SPLIT_SEED,
             **{k: np.array(v) for k, v in h.items()},
         )
         best = int(np.argmin(h["jts"]))
-        summary.append((seed, h["mse_train"][best], h["mse_test"][best], h["jts"][best], h["epoch"][best], h["epoch"][-1]))
+        summary.append((seed, h["mse_train"][best], h["mse_val"][best], h["jts"][best], h["epoch"][best], h["epoch"][-1]))
 
     print(f"\n{'seed':>4s} {'mse_train':>10s} {'mse_val':>10s} {'jts':>10s} {'best ep':>8s} {'stop ep':>8s}")
     for seed, m_train, m_val, j, e_best, e_stop in summary:

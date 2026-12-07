@@ -41,21 +41,21 @@ def scale_inputs(params, bounds):
     return 2 * (params - low) / (high - low) - 1
 
 
-def jts(mse_train, mse_test):
-    """Selection criterion |MSE train - MSE test| + |MSE test| (lower is better)."""
-    return abs(mse_train - mse_test) + abs(mse_test)
+def jts(mse_train, mse_val):
+    """Selection criterion |MSE train - MSE val| + |MSE val| (lower is better)."""
+    return abs(mse_train - mse_val) + abs(mse_val)
 
 
-def _to_device(params_train, fields_train, params_test, fields_test, bounds):
+def _to_device(params_train, fields_train, params_val, fields_val, bounds):
     """Move the dataset to the GPU once and normalize it there."""
     bounds = jnp.asarray(bounds, jnp.float32)
     x_train = scale_inputs(jnp.asarray(params_train, jnp.float32), bounds)
-    x_test = scale_inputs(jnp.asarray(params_test, jnp.float32), bounds)
+    x_val = scale_inputs(jnp.asarray(params_val, jnp.float32), bounds)
     y_train = jnp.asarray(fields_train, jnp.float32).reshape(len(fields_train), -1)
-    y_test = jnp.asarray(fields_test, jnp.float32).reshape(len(fields_test), -1)
+    y_val = jnp.asarray(fields_val, jnp.float32).reshape(len(fields_val), -1)
     y_mean = y_train.mean(0)
     y_scale = float(jnp.sqrt(jnp.mean((y_train - y_mean) ** 2)))
-    return x_train, (y_train - y_mean) / y_scale, x_test, (y_test - y_mean) / y_scale, bounds, y_mean, y_scale
+    return x_train, (y_train - y_mean) / y_scale, x_val, (y_val - y_mean) / y_scale, bounds, y_mean, y_scale
 
 
 def _loss(weights, x, y):
@@ -75,8 +75,8 @@ def _mse(weights, x, y, chunk):
 def train_mlp(
     params_train,
     fields_train,
-    params_test,
-    fields_test,
+    params_val,
+    fields_val,
     bounds,
     *,
     hidden_sizes,
@@ -92,11 +92,11 @@ def train_mlp(
     have their per-pixel mean removed and are divided by one global scale `y_scale`.
     The reported MSEs are in these normalized units (x y_scale**2 for temperature).
     Returns `model` (a dict to pass to `predict`) and `history`, a dict of
-    per-evaluation lists `epoch`, `mse_train`, `mse_test`, `jts`.
+    per-evaluation lists `epoch`, `mse_train`, `mse_val`, `jts`.
     """
     field_shape = fields_train.shape[1:]
-    x_train, y_train, x_test, y_test, bounds, y_mean, y_scale = _to_device(
-        params_train, fields_train, params_test, fields_test, bounds
+    x_train, y_train, x_val, y_val, bounds, y_mean, y_scale = _to_device(
+        params_train, fields_train, params_val, fields_val, bounds
     )
 
     n_batches = len(x_train) // batch_size
@@ -120,15 +120,15 @@ def train_mlp(
         (weights, opt_state), _ = jax.lax.scan(step, (weights, opt_state), perm.reshape(n_batches, batch_size))
         return weights, opt_state
 
-    history = {"epoch": [], "mse_train": [], "mse_test": [], "jts": []}
+    history = {"epoch": [], "mse_train": [], "mse_val": [], "jts": []}
     start = time.perf_counter()
     for epoch in range(1, n_epochs + 1):
         weights, opt_state = run_epoch(weights, opt_state, jax.random.fold_in(key_shuffle, epoch))
         if epoch % eval_every == 0 or epoch == n_epochs:
-            m_train, m_test = float(_mse(weights, x_train, y_train, batch_size)), float(_mse(weights, x_test, y_test, batch_size))
-            for k, v in zip(history, (epoch, m_train, m_test, jts(m_train, m_test))):
+            m_train, m_val = float(_mse(weights, x_train, y_train, batch_size)), float(_mse(weights, x_val, y_val, batch_size))
+            for k, v in zip(history, (epoch, m_train, m_val, jts(m_train, m_val))):
                 history[k].append(v)
-            print(f"epoch {epoch:5d}  mse_train {m_train:.3e}  mse_test {m_test:.3e}  jts {history['jts'][-1]:.3e}  ({time.perf_counter() - start:.0f} s)")
+            print(f"epoch {epoch:5d}  mse_train {m_train:.3e}  mse_val {m_val:.3e}  jts {history['jts'][-1]:.3e}  ({time.perf_counter() - start:.0f} s)")
 
     model = {
         "weights": weights,
@@ -143,8 +143,8 @@ def train_mlp(
 def train_mlp_plateau(
     params_train,
     fields_train,
-    params_test,
-    fields_test,
+    params_val,
+    fields_val,
     bounds,
     *,
     hidden_sizes,
@@ -164,8 +164,8 @@ def train_mlp_plateau(
     units as in `train_mlp`. Returns `model` and `history` (with an extra `lr` list).
     """
     field_shape = fields_train.shape[1:]
-    x_train, y_train, x_test, y_test, bounds, y_mean, y_scale = _to_device(
-        params_train, fields_train, params_test, fields_test, bounds
+    x_train, y_train, x_val, y_val, bounds, y_mean, y_scale = _to_device(
+        params_train, fields_train, params_val, fields_val, bounds
     )
     n_batches = len(x_train) // batch_size
     optimizer = optax.inject_hyperparams(optax.adam)(learning_rate=learning_rate)
@@ -194,16 +194,16 @@ def train_mlp_plateau(
     best_train = best_jts = np.inf
     since_train = since_jts = 0
     best_weights = weights
-    history = {"epoch": [], "mse_train": [], "mse_test": [], "jts": [], "lr": []}
+    history = {"epoch": [], "mse_train": [], "mse_val": [], "jts": [], "lr": []}
     start = time.perf_counter()
     epoch = 0
     while since_jts < stop_patience:
         weights, opt_state = run_epochs(weights, opt_state, epoch)
         epoch += eval_every
         m_train = float(_mse(weights, x_train, y_train, batch_size))
-        m_test = float(_mse(weights, x_test, y_test, batch_size))
-        j = jts(m_train, m_test)
-        for k, v in zip(history, (epoch, m_train, m_test, j, lr)):
+        m_val = float(_mse(weights, x_val, y_val, batch_size))
+        j = jts(m_train, m_val)
+        for k, v in zip(history, (epoch, m_train, m_val, j, lr)):
             history[k].append(v)
 
         if j < best_jts:
@@ -220,7 +220,7 @@ def train_mlp_plateau(
             opt_state.hyperparams["learning_rate"] = jnp.asarray(lr, jnp.float32)
             print(f"epoch {epoch}: lr -> {lr:.2e}  (best jts {best_jts:.3e})", flush=True)
         if epoch % 1000 == 0:
-            print(f"epoch {epoch:6d}  mse_train {m_train:.3e}  mse_test {m_test:.3e}  jts {j:.3e}  "
+            print(f"epoch {epoch:6d}  mse_train {m_train:.3e}  mse_val {m_val:.3e}  jts {j:.3e}  "
                   f"best {best_jts:.3e}  ({time.perf_counter() - start:.0f} s)", flush=True)
     print(f"stop at epoch {epoch}, best jts {best_jts:.3e}", flush=True)
 

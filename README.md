@@ -94,7 +94,7 @@ uv run python scripts/generate_dataset.py
 Draws `N_SAMPLES` parameter sets from the uniform prior `BOUNDS` (constants at
 the top of the script) and saves `data/dataset.npz`: `params` (n, 5), columns in
 `PARAM_NAMES` order, and `fields` (n, ny, nx), the temperature at `t_end`, along
-with the generation settings, including the exact step `dt` used and `n_steps`. The train/test split is done at training time.
+with the generation settings, including the exact step `dt` used and `n_steps`. The train/validation split is done at training time.
 
 ## MLP surrogate
 
@@ -102,7 +102,7 @@ with the generation settings, including the exact step `dt` used and `n_steps`. 
 uv run python scripts/train_mlp.py
 ```
 
-Splits `data/dataset.npz` into train/validation (`TEST_FRACTION`), trains the
+Splits `data/dataset.npz` into train/validation (`VAL_FRACTION`), trains the
 MLPs (parameters -> final field) listed in `CONFIGS` at the top of the script,
 and saves each to `data/mlp/<name>.npz`. Training runs on the GPU when
 available, with the whole dataset kept in GPU memory. Inputs are mapped onto
@@ -111,7 +111,7 @@ divided by one global scale, and MSEs are reported in these normalized units.
 Networks are compared with the JTS:
 
 ```
-JTS = |MSE train - MSE test| + |MSE test|      (lower is better)
+JTS = |MSE train - MSE val| + |MSE val|      (lower is better)
 ```
 
 Load and evaluate a trained model:

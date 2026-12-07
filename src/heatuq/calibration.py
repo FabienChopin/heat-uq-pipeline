@@ -55,9 +55,14 @@ def calibrate_nuts(
             # sigma range compatible with amplitude = power / sigma**2 in [a_lo, a_hi]
             sig_lo = jnp.maximum(s_lo, jnp.sqrt(power / a_hi))
             sig_hi = jnp.minimum(s_hi, jnp.sqrt(power / a_lo))
-            sigma = numpyro.sample("sigma", dist.Uniform(sig_lo, sig_hi))
-            # Uniform prior on (amplitude, sigma) is proportional to 1 / sigma**2 in (power, sigma).
-            numpyro.factor("prior_jacobian", -2 * jnp.log(sigma) + jnp.log(sig_hi - sig_lo))
+            # sigma = sig_lo + u * width, u ~ U(0, 1): the bounds of u stay fixed whatever power is.
+            width = sig_hi - sig_lo
+            u = numpyro.sample("sigma_unit", dist.Uniform(0.0, 1.0))
+            sigma = sig_lo + u * width
+            # Uniform prior on (amplitude, sigma) is proportional to 1 / sigma**2 in (power, sigma),
+            # hence to width / sigma**2 in (power, u). width vanishes only at the two ends of the
+            # power range (zero prior mass); the floor keeps the log density finite there.
+            numpyro.factor("prior_jacobian", -2 * jnp.log(sigma) + jnp.log(jnp.maximum(width, jnp.finfo(width.dtype).tiny)))
             theta = numpyro.deterministic("theta", jnp.stack([alpha, power / sigma**2, x0, y0, sigma]))
         else:
             theta = numpyro.sample("theta", dist.Uniform(low, high).to_event(1))

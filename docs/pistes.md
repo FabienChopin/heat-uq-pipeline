@@ -119,4 +119,4 @@ flowchart LR
   - `jts_1e-6` reproduit le solveur (≤ 0,07 écart-type), 11 fois plus vite ;
   - `jts_1e-3` est décalé de 2 écarts-types, avec des diagnostics NUTS parfaits : son erreur aux capteurs vaut 0,31 σ_obs, en grands lobes de même signe ;
   - les marginales de A et σ touchent les bornes du prior.
-- **Factoriser l'amplitude** : T est linéaire en A, donc T = A·f(α, x0, y0, σ). Le réseau n'apprend que f, et la direction A de la crête devient exacte.
+- **Factoriser l'amplitude** : T est linéaire en A, donc T = A·f(α, x0, y0, σ). Le réseau n'apprend que f et A reste un paramètre calibré, multiplié exactement. L'erreur restante porte sur σ, qui intervient aussi dans la crête P = A·σ².

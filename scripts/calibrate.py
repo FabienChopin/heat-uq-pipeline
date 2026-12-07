@@ -96,8 +96,8 @@ def posterior_check(results, models, sensors, *, nx, ny, t_end, dt):
         err_sensors = err[:, rows, cols]
         # Largest shift of a posterior mean from the solver's, in solver posterior std.
         shift = np.max(np.abs(results[name].mean(0) - results["solver"].mean(0)) / results["solver"].std(0))
-        print(f"{name:12s} {train['jts'][best]:9.2e} {train['mse_test'][best]:9.2e} {mse_post:9.2e} "
-              f"{mse_post / train['mse_test'][best]:8.2f} {np.sqrt(np.mean(err_sensors**2)) / NOISE_STD:10.3f} "
+        print(f"{name:12s} {train['jts'][best]:9.2e} {train['mse_val'][best]:9.2e} {mse_post:9.2e} "
+              f"{mse_post / train['mse_val'][best]:8.2f} {np.sqrt(np.mean(err_sensors**2)) / NOISE_STD:10.3f} "
               f"{np.abs(err_sensors).max() / NOISE_STD:9.3f} {shift:9.2f}", flush=True)
 
 
