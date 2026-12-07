@@ -1,5 +1,7 @@
 # Pistes de recherche
 
+Bilan des résultats : [bilan.md](bilan.md).
+
 ✅ fait · 🔄 en cours · ❓ ouvert
 
 ```mermaid
@@ -8,7 +10,9 @@ flowchart LR
 
     root --> D[Données]
     D --> D1["✅ 20k tirages MC, champ final"]
-    D --> D2["❓ Snapshots en temps"]
+    D --> D2["❓ Snapshots en temps : sépareraient α de σ"]
+    D --> D6["✅ Cas test : diffusion faible, √(αt) ≈ 0,08"]
+    D --> D7["❓ Cas test plus diffusif / capteurs plus denses"]
     D --> D3["❓ Bruit de discrétisation dû au dt fixe"]
     D --> D4["❓ Conductivité hétérogène"]
     D --> D5["❓ Taille du jeu vs surapprentissage"]
@@ -24,6 +28,9 @@ flowchart LR
     S --> S8["❓ Décodeur convolutif, DeepONet, FNO"]
     S --> S9["❓ Recherche d'hyperparamètres : aléatoire, bayésienne, ASHA"]
     S --> S10["❓ Lois d'échelle : extrapoler depuis des petits modèles"]
+    S --> S11["✅ Entraînement au plateau : 2×128 à 5,9e-5"]
+    S --> S12["❓ Factoriser T = A·f(α, x0, y0, σ)"]
+    S --> S13["❓ Sortie positive (softplus)"]
 
     root --> J[Critère JTS]
     J --> J1["✅ JTS ≥ max(J_train, J_val)"]
@@ -40,11 +47,13 @@ flowchart LR
     G --> G4["❓ Différences finies sur le vrai code"]
 
     root --> C[Calibration bayésienne]
-    C --> C1["❓ JTS cible vs bruit de mesure σ_obs²"]
-    C --> C2["❓ HMC/NUTS (NumPyro, BlackJAX)"]
+    C --> C1["✅ JTS cible vs σ_obs² : la règle des 10 % ne suffit pas"]
+    C --> C2["✅ NUTS (NumPyro), solveur et surrogates"]
+    C --> C6["✅ Reparam. P = A·σ² : 0 divergence"]
     C --> C3["❓ Erreur du surrogate dans la vraisemblance"]
-    C --> C4["❓ Erreur locale là où est le posterior"]
-    C --> C5["❓ Vérification : posterior → vrai code"]
+    C --> C4["✅ Erreur locale là où est le posterior"]
+    C --> C5["✅ Vérification : posterior → vrai code"]
+    C --> C7["❓ Plusieurs θ_true et bruits : couverture"]
 
     S2 --> C1
     J2 --> C1
@@ -52,11 +61,16 @@ flowchart LR
     S7 --> S3
     G3 --> C2
     D5 --> S2
+    C6 --> S12
+    D6 --> D2
+    D6 --> D7
+    C4 --> C3
 ```
 
 ## Données
 
-- **Snapshots en temps** : on ne stocke que le champ à `t_end`. Calibrer sur une série temporelle demanderait de stocker plusieurs instants.
+- **Snapshots en temps** : on ne stocke que le champ à `t_end`. Calibrer sur une série temporelle demanderait de stocker plusieurs instants. L'élargissement √(σ² + 2αt) au cours du temps séparerait α de σ.
+- **Cas test actuel** : √(α·t_end) ≈ 0,08, temps de diffusion du domaine ≈ 8 t_end ; 24 capteurs sur 81 voient un signal au-dessus du bruit.
 - **Bruit de discrétisation** : `dt` est fixé pour toute l'étude, donc l'erreur numérique varie avec `alpha` (voir le README). Il faudrait la comparer au JTS visé : inutile de viser un JTS plus petit que l'erreur du solveur.
 - **Taille du jeu** : à 16k, l'écart train/val passe de 2 % (JTS 1e-4) à x2,3 (JTS 1,3e-6) ; l'écart seul dépasse déjà 1e-7.
 - **Seuil de taille** : à partir de quelle taille de réseau le JTS cesse de descendre pour n_train = 16k, et comment ce seuil bouge avec n_train.
@@ -100,3 +114,9 @@ flowchart LR
 - **Erreur du surrogate** : l'ajouter au bruit dans la vraisemblance, σ² = σ_obs² + J.
 - **Erreur structurée** : l'erreur du réseau est corrélée dans l'espace. Un MSE petit ne garantit pas l'absence de biais sur le posterior.
 - **Vérification finale** : passer les échantillons du posterior dans le vrai code (déjà fait avec succès sur un cas à 64 paramètres).
+- **Résultats** (détails dans [bilan.md](bilan.md)) :
+  - le posterior a une crête amplitude/σ ; tirer P = A·σ² supprime les divergences et divise le temps par 2 ;
+  - `jts_1e-6` reproduit le solveur (≤ 0,07 écart-type), 11 fois plus vite ;
+  - `jts_1e-3` est décalé de 2 écarts-types, avec des diagnostics NUTS parfaits : son erreur aux capteurs vaut 0,31 σ_obs, en grands lobes de même signe ;
+  - les marginales de A et σ touchent les bornes du prior.
+- **Factoriser l'amplitude** : T est linéaire en A, donc T = A·f(α, x0, y0, σ). Le réseau n'apprend que f, et la direction A de la crête devient exacte.
